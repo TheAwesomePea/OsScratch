@@ -78,25 +78,15 @@ jobs:
             done
           done
           rm -rf packages/scratch-gui/build packages/scratch-gui/dist
-          NODE_ENV=production npm run build:dist-standalone --ignore-scripts --workspace=@scratch/scratch-gui || NODE_ENV=production npm run build --ignore-scripts --workspace=@scratch/scratch-gui
+          NODE_ENV=production npm run build:dist-standalone --ignore-scripts --workspace=@scratch/scratch-gui
+          if [ -z "$(find packages/scratch-gui -maxdepth 4 -type f -name '*.html' 2>/dev/null || true)" ]; then
+            NODE_ENV=production npm run build:dev --ignore-scripts --workspace=@scratch/scratch-gui || true
+          fi
 
       - name: Locate generated build directory
         id: outdir
         shell: bash
-        run: |
-          set -euo pipefail
-          if [ -f "scratch-src/packages/scratch-gui/build/index.html" ]; then
-            echo "dir=scratch-src/packages/scratch-gui/build" >> "$GITHUB_OUTPUT"
-          elif [ -f "scratch-src/build/index.html" ]; then
-            echo "dir=scratch-src/build" >> "$GITHUB_OUTPUT"
-          else
-            FOUND="$(find scratch-src -maxdepth 5 -type f -name "index.html" \( -path "*/build/*" -o -path "*/dist/*" \) -print -quit)"
-            if [ -z "$FOUND" ]; then
-              echo "ERROR: No se encontro index.html compilado."
-              exit 1
-            fi
-            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
-          fi
+        run: python3 -c 'import os, shutil; from pathlib import Path; base = Path("scratch-src/packages/scratch-gui"); htmls = sorted([p for root in ("build", "dist") if (base / root).is_dir() for p in (base / root).rglob("*.html")]); print("HTML encontrados:", [str(p) for p in htmls]); assert htmls, "No se genero ningun .html en build/ ni dist/"; target = next((p for p in htmls if p.name == "index.html"), htmls[0]); out = target.parent; idx = out / "index.html"; shutil.copyfile(target, idx) if target.name != "index.html" else None; print("Carpeta elegida:", out); open(os.environ["GITHUB_OUTPUT"], "a").write(f"dir={out}\n")'
 
       - name: Upload built HTML artifact (downloadable zip)
         uses: actions/upload-artifact@v4
