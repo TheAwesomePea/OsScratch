@@ -103,16 +103,22 @@ jobs:
           node -v
           npm ci --ignore-scripts --legacy-peer-deps --engine-strict=false \
             || npm install --ignore-scripts --legacy-peer-deps --engine-strict=false
-          if [ ! -f "node_modules/yauzl/index.js" ]; then
-            npm install --no-save --ignore-scripts --legacy-peer-deps yauzl
-          fi
+
+          rm -rf /tmp/yauzl-fix
+          mkdir -p /tmp/yauzl-fix
+          npm --prefix /tmp/yauzl-fix install --no-save --ignore-scripts yauzl@2.10.0
+          rm -rf node_modules/yauzl
+          cp -rn /tmp/yauzl-fix/node_modules/* node_modules/
+          cp -rf /tmp/yauzl-fix/node_modules/yauzl node_modules/yauzl
+
           if [ -f "packages/scratch-gui/scripts/prepare.mjs" ]; then
             (cd packages/scratch-gui && node scripts/prepare.mjs)
           fi
           if [ -d "packages/scratch-gui" ]; then
-            npm run build --workspace=scratch-gui || (cd packages/scratch-gui && npm run build)
+            npm run build --ignore-scripts --workspace=scratch-gui \
+              || (cd packages/scratch-gui && npm run build --ignore-scripts)
           else
-            npm run build
+            npm run build --ignore-scripts
           fi
 
       - name: Locate generated build directory
