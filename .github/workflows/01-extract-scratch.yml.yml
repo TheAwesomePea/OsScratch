@@ -8,8 +8,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Clone Scratch repository
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          git clone --depth 1 https://github.com scratch-src
+          gh repo clone scratchfoundation/scratch-editor scratch-src -- --depth 1 \
+            || gh repo clone scratchfoundation/scratch-gui scratch-src -- --depth 1
           rm -rf scratch-src/.git
 
       - name: Save file index
