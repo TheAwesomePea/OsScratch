@@ -1,0 +1,109 @@
+name: 02 - Verify Editable Files
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["01 - Extract Scratch Source"]
+    types: [completed]
+
+jobs:
+  verify:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download extracted Scratch source
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: scratch-source
+          path: scratch-src
+
+      - name: Fallback clone if artifact missing
+        if: hashFiles('scratch-src/package.json') == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh repo clone scratchfoundation/scratch-editor scratch-src -- --depth 1 \
+            || gh repo clone scratchfoundation/scratch-gui scratch-src -- --depth 1
+          rm -rf scratch-src/.git
+
+      - name: Check target files (1 primary + 5 fallbacks each)
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          check_group() {
+            local label="$1"
+            shift
+            local candidates=("$@")
+            local primary="${candidates[0]}"
+
+            echo "=== Verificando: $label ==="
+            if [ -n "$(find scratch-src -type f -name "$primary" -print -quit)" ]; then
+              local found
+              found="$(find scratch-src -type f -name "$primary" | head -n 3)"
+              echo "OK (principal '$primary'):"
+              echo "$found"
+              return 0
+            fi
+
+            echo "No encontrado '$primary'. Probando 5 alternativas..."
+            local i
+            for i in 1 2 3 4 5; do
+              local alt="${candidates[$i]}"
+              local match
+              match="$(find scratch-src -type f -name "$alt" -print -quit)"
+              if [ -n "$match" ]; then
+                echo "OK (alternativa #$i '$alt'): $match"
+                return 0
+              else
+                echo "  Fallo alternativa #$i: $alt"
+              fi
+            done
+
+            echo "ERROR FATAL: '$label' fallo el nombre principal y las 5 alternativas. Deteniendo workflow."
+            exit 1
+          }
+
+          # Cada llamada lleva: "Etiqueta" "Principal" "Alt1" "Alt2" "Alt3" "Alt4" "Alt5"
+          check_group "Logo de barra superior" \
+            "scratch-logo.svg" \
+            "logo.svg" \
+            "brand-logo.svg" \
+            "osscratch-logo.png" \
+            "menu-logo.svg" \
+            "header-logo.svg"
+
+          check_group "Barra de menu" \
+            "menu-bar.jsx" \
+            "menu-bar.tsx" \
+            "menu-bar.js" \
+            "MenuBar.jsx" \
+            "MenuBar.tsx" \
+            "header.jsx"
+
+          check_group "Variables de color" \
+            "colors.css" \
+            "theme.css" \
+            "variables.css" \
+            "palette.css" \
+            "colors.js" \
+            "theme.js"
+
+          check_group "Datos del proyecto por defecto" \
+            "project-data.js" \
+            "project-data.ts" \
+            "default-project.js" \
+            "index.js" \
+            "project.json" \
+            "sprites.js"
+
+          check_group "Plantilla HTML principal" \
+            "index.ejs" \
+            "index.html" \
+            "template.ejs" \
+            "template.html" \
+            "app.html" \
+            "document.ejs"
+
+          echo "Verificacion completada sin errores."
