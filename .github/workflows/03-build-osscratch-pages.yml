@@ -90,7 +90,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       - name: Install dependencies and build production HTML
         shell: bash
@@ -100,7 +100,8 @@ jobs:
         run: |
           set -euo pipefail
           cd scratch-src
-          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          node -v
+          npm ci --legacy-peer-deps --engine-strict=false || npm install --legacy-peer-deps --engine-strict=false
           if [ -d "packages/scratch-gui" ]; then
             npm run build --workspace=scratch-gui || (cd packages/scratch-gui && npm run build)
           else
