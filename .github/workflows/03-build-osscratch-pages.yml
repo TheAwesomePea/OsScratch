@@ -101,7 +101,14 @@ jobs:
           set -euo pipefail
           cd scratch-src
           node -v
-          npm ci --legacy-peer-deps --engine-strict=false || npm install --legacy-peer-deps --engine-strict=false
+          npm ci --ignore-scripts --legacy-peer-deps --engine-strict=false \
+            || npm install --ignore-scripts --legacy-peer-deps --engine-strict=false
+          if [ ! -f "node_modules/yauzl/index.js" ]; then
+            npm install --no-save --ignore-scripts --legacy-peer-deps yauzl
+          fi
+          if [ -f "packages/scratch-gui/scripts/prepare.mjs" ]; then
+            (cd packages/scratch-gui && node scripts/prepare.mjs)
+          fi
           if [ -d "packages/scratch-gui" ]; then
             npm run build --workspace=scratch-gui || (cd packages/scratch-gui && npm run build)
           else
