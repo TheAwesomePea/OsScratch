@@ -1,0 +1,68 @@
+name: 00 - Convert PNG to SVG
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "BlueCat.png"
+      - "Bluetoo-Wait-BlueLogo-No-Bluetooth"
+      - "Bluetoo-Wait-BlueLogo-No-Bluetooth.png"
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OsScratch repo
+        uses: actions/checkout@v4
+
+      - name: Convert PNG assets to SVG
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import base64
+          import struct
+          from pathlib import Path
+
+          xmlns = "http://" + "www.w3.org/2000/svg"
+          targets = [
+              (["Bluetoo-Wait-BlueLogo-No-Bluetooth.png", "Bluetoo-Wait-BlueLogo-No-Bluetooth"], "osscratch-logo.svg"),
+              (["BlueCat.png"], "osscratch-cat.svg"),
+          ]
+
+          for candidates, dst_name in targets:
+              src = next((Path(c) for c in candidates if Path(c).is_file()), None)
+              if src is None:
+                  raise FileNotFoundError(f"Falta el archivo requerido: {candidates}")
+
+              raw = src.read_bytes()
+              if raw[:8] != b"\x89PNG\r\n\x1a\n":
+                  raise ValueError(f"{src.name} no es un PNG valido")
+
+              width, height = struct.unpack(">II", raw[16:24])
+              b64 = base64.b64encode(raw).decode("ascii")
+
+              svg_text = (
+                  f'<svg xmlns="{xmlns}" width="{width}" height="{height}" '
+                  f'viewBox="0 0 {width} {height}">\n'
+                  f'  <image href="data:image/png;base64,{b64}" '
+                  f'width="{width}" height="{height}" preserveAspectRatio="xMidYMid meet" />\n'
+                  f'</svg>\n'
+              )
+              Path(dst_name).write_text(svg_text, encoding="utf-8")
+              print(f"OK: {src.name} -> {dst_name} ({width}x{height})")
+          PY
+
+      - name: Commit generated SVG files
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@https://github.com"
+          git add osscratch-logo.svg osscratch-cat.svg
+          if git diff --cached --quiet; then
+            echo "Sin cambios en los SVG."
+          else
+            git commit -m "chore: convert BlueCat and BlueLogo PNG assets to SVG"
+            git push
+          fi
