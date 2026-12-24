@@ -1,0 +1,25 @@
+name: 01 - Extract Scratch Source
+
+on:
+  workflow_dispatch:
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Clone Scratch repository
+        run: |
+          git clone --depth 1 https://github.com scratch-src
+          rm -rf scratch-src/.git
+
+      - name: Save file index
+        run: |
+          find scratch-src -maxdepth 5 -not -path '*/node_modules*' | sort > scratch-src/file-tree.txt
+          echo "Total de archivos extraidos: $(wc -l < scratch-src/file-tree.txt)"
+
+      - name: Upload Scratch source artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: scratch-source
+          path: scratch-src
+          retention-days: 7
