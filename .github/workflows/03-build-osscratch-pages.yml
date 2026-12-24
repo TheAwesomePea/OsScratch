@@ -48,7 +48,6 @@ jobs:
       - name: Install dependencies and build production HTML
         shell: bash
         env:
-          NODE_ENV: production
           NODE_OPTIONS: --max-old-space-size=6144
           npm_config_ignore_scripts: "true"
         run: |
@@ -56,9 +55,8 @@ jobs:
           cd scratch-src
           export PATH="$PWD/node_modules/.bin:$PWD/packages/scratch-gui/node_modules/.bin:$PATH"
           node -v
-          python3 -c 'import json; from pathlib import Path; [((d := json.loads(p.read_text("utf-8"))), d.get("scripts", {}).pop("prepare", None), d.get("scripts", {}).__setitem__("clean", "rm -rf build dist") if "clean" in d.get("scripts", {}) else None, p.write_text(json.dumps(d, indent=2) + "\n", "utf-8")) for f in ("package.json", "packages/scratch-gui/package.json") if (p := Path(f)).is_file()]'
-          npm ci --ignore-scripts --legacy-peer-deps --engine-strict=false || npm install --ignore-scripts --legacy-peer-deps --engine-strict=false
-          npm rebuild --ignore-scripts || true
+          python3 -c 'import json; from pathlib import Path; [((d := json.loads(p.read_text("utf-8"))), d.get("scripts", {}).pop("prepare", None), d.get("scripts", {}).__setitem__("clean", "rm -rf build dist") if "clean" in d.get("scripts", {}) else None, p.write_text(json.dumps(d, indent=2) + "\n", "utf-8")) for p in [Path("package.json"), *Path("packages").glob("*/package.json")] if p.is_file()]'
+          NODE_ENV=development npm ci --include=dev --ignore-scripts --legacy-peer-deps --engine-strict=false || NODE_ENV=development npm install --include=dev --ignore-scripts --legacy-peer-deps --engine-strict=false
           rm -rf /tmp/yauzl-fix
           mkdir -p /tmp/yauzl-fix
           npm --prefix /tmp/yauzl-fix install --no-save --ignore-scripts yauzl@2.10.0
@@ -69,7 +67,7 @@ jobs:
             (cd packages/scratch-gui && node scripts/prepare.mjs)
           fi
           rm -rf packages/scratch-gui/build packages/scratch-gui/dist
-          npm run build --ignore-scripts --workspace=@scratch/scratch-gui
+          NODE_ENV=production npm run build:dist-standalone --ignore-scripts --workspace=@scratch/scratch-gui || NODE_ENV=production npm run build --ignore-scripts --workspace=@scratch/scratch-gui
 
       - name: Locate generated build directory
         id: outdir
