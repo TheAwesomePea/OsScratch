@@ -66,6 +66,12 @@ jobs:
           if [ -f "packages/scratch-gui/scripts/prepare.mjs" ]; then
             (cd packages/scratch-gui && node scripts/prepare.mjs)
           fi
+          for pkg_dir in packages/*; do
+            if [ -d "$pkg_dir" ] && [ "$pkg_dir" != "packages/scratch-gui" ] && [ -f "$pkg_dir/package.json" ]; then
+              echo "Compilando dependencia interna: $pkg_dir"
+              NODE_ENV=production npm --prefix "$pkg_dir" run build --if-present --ignore-scripts || true
+            fi
+          done
           rm -rf packages/scratch-gui/build packages/scratch-gui/dist
           NODE_ENV=production npm run build:dist-standalone --ignore-scripts --workspace=@scratch/scratch-gui || NODE_ENV=production npm run build --ignore-scripts --workspace=@scratch/scratch-gui
 
@@ -109,3 +115,4 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
