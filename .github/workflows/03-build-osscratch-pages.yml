@@ -1,0 +1,149 @@
+name: 03 - Build and Deploy OsScratch HTML
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout OsScratch repo
+        uses: actions/checkout@v4
+
+      - name: Clone upstream Scratch source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh repo clone scratchfoundation/scratch-editor scratch-src -- --depth 1 \
+            || gh repo clone scratchfoundation/scratch-gui scratch-src -- --depth 1
+          rm -rf scratch-src/.git
+
+      - name: Recolor yellow and orange accents to blue
+        shell: bash
+        run: |
+          set -euo pipefail
+          find scratch-src/packages -type f \
+            \( -name "*.css" -o -name "*.svg" -o -name "*.js" -o -name "*.jsx" -o -name "*.ts" -o -name "*.tsx" \) \
+            -not -path "*/node_modules/*" \
+            -exec sed -i -E \
+              's/#[fF][fF][aA][bB]19/#1E6BFF/g; s/#[fF][fF][bB][fF]00/#2979FF/g; s/#[fF][fF]8[cC]1[aA]/#1447B8/g; s/#[fF][fF][dD]500/#3B82F6/g' \
+              {} +
+          echo "Paleta amarilla/naranja pasada a azul."
+
+      - name: Apply osscratch-logo.svg and osscratch-cat.svg
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import shutil
+          from pathlib import Path
+
+          gui_root = Path("scratch-src/packages/scratch-gui/src")
+          logo_src = Path("osscratch-logo.svg")
+          cat_src = Path("osscratch-cat.svg")
+
+          if not logo_src.is_file():
+              raise FileNotFoundError("Falta osscratch-logo.svg en la raiz del repo")
+          if not cat_src.is_file():
+              raise FileNotFoundError("Falta osscratch-cat.svg en la raiz del repo")
+
+          logo_dst = gui_root / "components/menu-bar/scratch-logo.svg"
+          shutil.copyfile(logo_src, logo_dst)
+          print(f"Logo copiado en: {logo_dst}")
+
+          default_dir = gui_root / "lib/default-project"
+          project_data = default_dir / "project-data.ts"
+          cat_bytes = cat_src.read_bytes()
+          new_md5 = hashlib.md5(cat_bytes).hexdigest()
+
+          if project_data.is_file():
+              ts_text = project_data.read_text(encoding="utf-8")
+              replaced = 0
+              for svg_file in sorted(default_dir.glob("*.svg")):
+                  old_md5 = hashlib.md5(svg_file.read_bytes()).hexdigest()
+                  if old_md5 in ts_text and replaced < 2:
+                      svg_file.write_bytes(cat_bytes)
+                      ts_text = ts_text.replace(old_md5, new_md5)
+                      replaced += 1
+                      print(f"Disfraz reemplazado: {svg_file.name} ({old_md5} -> {new_md5})")
+              if replaced > 0:
+                  project_data.write_text(ts_text, encoding="utf-8")
+                  print(f"project-data.ts actualizado ({replaced} disfraces).")
+              else:
+                  print("Aviso: no se encontraron hashes MD5 literales en project-data.ts.")
+          PY
+
+      - name: Update HTML titles to OsScratch
+        shell: bash
+        run: |
+          set -euo pipefail
+          find scratch-src/packages -type f \( -name "index.ejs" -o -name "index.html" \) \
+            -not -path "*/node_modules/*" \
+            -exec sed -i -E 's/<title>[^<]*Scratch[^<]*<\/title>/<title>OsScratch<\/title>/Ig' {} +
+          echo "Titulos HTML actualizados a OsScratch."
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install dependencies and build production HTML
+        shell: bash
+        env:
+          NODE_ENV: production
+          NODE_OPTIONS: --max-old-space-size=6144
+        run: |
+          set -euo pipefail
+          cd scratch-src
+          npm ci --legacy-peer-deps || npm install --legacy-peer-deps
+          if [ -d "packages/scratch-gui" ]; then
+            npm run build --workspace=scratch-gui || (cd packages/scratch-gui && npm run build)
+          else
+            npm run build
+          fi
+
+      - name: Locate generated build directory
+        id: outdir
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f "scratch-src/packages/scratch-gui/build/index.html" ]; then
+            echo "dir=scratch-src/packages/scratch-gui/build" >> "$GITHUB_OUTPUT"
+          elif [ -f "scratch-src/build/index.html" ]; then
+            echo "dir=scratch-src/build" >> "$GITHUB_OUTPUT"
+          else
+            FOUND="$(find scratch-src -maxdepth 4 -type f -name "index.html" -path "*/build/*" -print -quit)"
+            if [ -z "$FOUND" ]; then
+              echo "ERROR: No se encontro index.html compilado dentro de build/."
+              exit 1
+            fi
+            echo "dir=$(dirname "$FOUND")" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload built HTML artifact (downloadable zip)
+        uses: actions/upload-artifact@v4
+        with:
+          name: osscratch-html-build
+          path: ${{ steps.outdir.outputs.dir }}
+          retention-days: 7
+
+      - name: Upload GitHub Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: ${{ steps.outdir.outputs.dir }}
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
