@@ -66,11 +66,16 @@ jobs:
           if [ -f "packages/scratch-gui/scripts/prepare.mjs" ]; then
             (cd packages/scratch-gui && node scripts/prepare.mjs)
           fi
-          for pkg_dir in packages/*; do
-            if [ -d "$pkg_dir" ] && [ "$pkg_dir" != "packages/scratch-gui" ] && [ -f "$pkg_dir/package.json" ]; then
-              echo "Compilando dependencia interna: $pkg_dir"
-              NODE_ENV=production npm --prefix "$pkg_dir" run build --if-present --ignore-scripts || true
-            fi
+          if [ -d "packages/task-herder" ] && [ -f "packages/task-herder/package.json" ]; then
+            NODE_ENV=production npm --prefix packages/task-herder run build --if-present --ignore-scripts
+          fi
+          for pass in 1 2; do
+            for pkg_dir in packages/*; do
+              if [ -d "$pkg_dir" ] && [ "$pkg_dir" != "packages/scratch-gui" ] && [ "$pkg_dir" != "packages/task-herder" ] && [ -f "$pkg_dir/package.json" ]; then
+                echo "Pasada $pass - Compilando: $pkg_dir"
+                NODE_ENV=production npm --prefix "$pkg_dir" run build --if-present --ignore-scripts || true
+              fi
+            done
           done
           rm -rf packages/scratch-gui/build packages/scratch-gui/dist
           NODE_ENV=production npm run build:dist-standalone --ignore-scripts --workspace=@scratch/scratch-gui || NODE_ENV=production npm run build --ignore-scripts --workspace=@scratch/scratch-gui
@@ -115,4 +120,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
